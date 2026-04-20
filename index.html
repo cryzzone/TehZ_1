@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Расчёт показателей</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #100820;
+    color: #ffffff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 16px;
+  }
+
+  h1 {
+    font-size: 1.6rem;
+    color: #ffd19d;
+    margin-bottom: 32px;
+    letter-spacing: 0.03em;
+  }
+
+  .card {
+    background: #1a1030;
+    border: 1px solid #4d80c9;
+    border-radius: 10px;
+    padding: 28px 32px;
+    width: 100%;
+    max-width: 560px;
+  }
+
+  label {
+    display: block;
+    font-size: 0.85rem;
+    color: #aeb5bd;
+    margin-bottom: 8px;
+  }
+
+  .drop-zone {
+    border: 2px dashed #4d80c9;
+    border-radius: 8px;
+    padding: 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    color: #aeb5bd;
+    font-size: 0.9rem;
+  }
+
+  .drop-zone.over {
+    border-color: #ffd19d;
+    background: #1e1540;
+  }
+
+  .drop-zone input[type="file"] {
+    display: none;
+  }
+
+  .drop-zone span {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.78rem;
+    color: #4d80c9;
+  }
+
+  #file-name {
+    margin-top: 10px;
+    font-size: 0.82rem;
+    color: #ffd19d;
+    min-height: 18px;
+  }
+
+  button {
+    margin-top: 20px;
+    width: 100%;
+    padding: 12px;
+    background: #054494;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  button:hover { background: #4d80c9; }
+  button:disabled { background: #2a2040; color: #aeb5bd; cursor: default; }
+
+  #error-msg {
+    margin-top: 14px;
+    color: #e93841;
+    font-size: 0.88rem;
+    min-height: 18px;
+  }
+
+  #results {
+    margin-top: 32px;
+    width: 100%;
+    max-width: 860px;
+  }
+
+  #results h2 {
+    color: #ffd19d;
+    font-size: 1.1rem;
+    margin-bottom: 16px;
+  }
+
+  .result-block {
+    background: #1a1030;
+    border: 1px solid #4d80c9;
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+  }
+
+  .result-block h3 {
+    color: #ffd19d;
+    font-size: 0.95rem;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #2a2050;
+    padding-bottom: 8px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+
+  th {
+    text-align: left;
+    color: #aeb5bd;
+    padding: 6px 10px;
+    border-bottom: 1px solid #2a2050;
+    font-weight: 500;
+  }
+
+  td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #1e1540;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  td:first-child { color: #aeb5bd; }
+  td:last-child { color: #ffffff; font-weight: 600; }
+
+  .badge {
+    display: inline-block;
+    background: #054494;
+    color: #ffd19d;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    margin-left: 8px;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+
+<h1>Модуль расчёта показателей</h1>
+
+<div class="card">
+  <label>Загрузите файл с данными (CSV, JSON, TXT)</label>
+  <div class="drop-zone" id="drop-zone">
+    Перетащите файл сюда или нажмите для выбора
+    <span>CSV, JSON, TXT</span>
+    <input type="file" id="file-input" accept=".csv,.json,.txt">
+  </div>
+  <div id="file-name"></div>
+  <button id="calc-btn" disabled>Рассчитать</button>
+  <div id="error-msg"></div>
+</div>
+
+<div id="results"></div>
+
+<script>
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+const fileNameEl = document.getElementById('file-name');
+const calcBtn = document.getElementById('calc-btn');
+const errorMsg = document.getElementById('error-msg');
+const resultsEl = document.getElementById('results');
+
+let selectedFile = null;
+
+const LABELS = {
+  count: 'Количество',
+  sum: 'Сумма',
+  mean: 'Среднее',
+  median: 'Медиана',
+  min: 'Минимум',
+  max: 'Максимум',
+  stdev: 'Стд. отклонение',
+};
+
+dropZone.addEventListener('click', () => fileInput.click());
+
+dropZone.addEventListener('dragover', e => {
+  e.preventDefault();
+  dropZone.classList.add('over');
+});
+
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('over');
+  const file = e.dataTransfer.files[0];
+  if (file) setFile(file);
+});
+
+fileInput.addEventListener('change', () => {
+  if (fileInput.files[0]) setFile(fileInput.files[0]);
+});
+
+function setFile(file) {
+  selectedFile = file;
+  fileNameEl.textContent = file.name;
+  calcBtn.disabled = false;
+  errorMsg.textContent = '';
+  resultsEl.innerHTML = '';
+}
+
+calcBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  errorMsg.textContent = '';
+  resultsEl.innerHTML = '';
+  calcBtn.disabled = true;
+  calcBtn.textContent = 'Считаем...';
+
+  const form = new FormData();
+  form.append('file', selectedFile);
+
+  try {
+    const res = await fetch('/calculate', { method: 'POST', body: form });
+    const data = await res.json();
+
+    if (!res.ok || data.error) {
+      errorMsg.textContent = data.error || 'Ошибка сервера';
+      return;
+    }
+
+    renderResults(data.results);
+  } catch (e) {
+    errorMsg.textContent = 'Не удалось подключиться к серверу';
+  } finally {
+    calcBtn.disabled = false;
+    calcBtn.textContent = 'Рассчитать';
+  }
+});
+
+function renderResults(results) {
+  const keys = Object.keys(results);
+  let html = `<h2>Результаты <span class="badge">${keys.length} колонок</span></h2>`;
+
+  for (const col of keys) {
+    const stats = results[col];
+    html += `<div class="result-block"><h3>${col}</h3><table>`;
+    for (const [k, v] of Object.entries(stats)) {
+      html += `<tr><td>${LABELS[k] || k}</td><td>${v}</td></tr>`;
+    }
+    html += `</table></div>`;
+  }
+
+  resultsEl.innerHTML = html;
+}
+</script>
+</body>
+</html>
